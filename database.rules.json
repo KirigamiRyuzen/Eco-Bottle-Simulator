@@ -1,0 +1,23 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "nodes": {
+      "$nodeId": {
+        ".read": "auth != null"
+      }
+    },
+    "raw": {
+      "$nodeId": {
+        ".read": "auth != null",
+        ".indexOn": ["timestamp"]
+      }
+    },
+    "aggregated": {
+      "$nodeId": {
+        ".read": "auth != null",
+        ".indexOn": ["timestamp"]
+      }
+    }
+  }
+}
