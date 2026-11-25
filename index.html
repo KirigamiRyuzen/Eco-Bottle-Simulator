@@ -24,7 +24,6 @@
             <span class="connection-pill" id="connectionPill"><i></i><span id="connectionText">Memuat...</span></span>
             <button class="btn btn-light" id="refreshBtn" type="button"><span class="btn-icon">↻</span> Refresh</button>
             <button class="btn btn-outline" id="exportBtn" type="button"><span class="btn-icon">⇩</span> Unduh CSV</button>
-            <button class="btn btn-quiet" id="logoutBtn" type="button" hidden>Keluar</button>
           </div>
         </div>
       </header>
@@ -89,16 +88,6 @@
         </section>
         <footer class="footer"><span>Eco-Bottle Simulator · Multi-Node IoT Monitoring</span><span>ESP32 · DS18B20 · Soil Moisture · MQ-4</span></footer>
       </main>
-    </div>
-
-    <div class="auth-overlay" id="authOverlay" hidden>
-      <form class="auth-card" id="loginForm">
-        <div class="auth-logo">E</div><div class="eyebrow">ECO-BOTTLE SIMULATOR</div><h2>Masuk ke Dashboard</h2><p>Gunakan akun Firebase Authentication Email/Password.</p>
-        <label>Email<input id="loginEmail" type="email" autocomplete="username" required placeholder="email@example.com" /></label>
-        <label>Password<input id="loginPassword" type="password" autocomplete="current-password" required placeholder="Password" /></label>
-        <div class="auth-error" id="authError" hidden></div>
-        <button class="btn btn-primary auth-submit" id="loginButton" type="submit">Masuk</button>
-      </form>
     </div>
 
     <script type="module" src="/src/main.js"></script>

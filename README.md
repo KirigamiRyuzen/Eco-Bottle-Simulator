@@ -1,135 +1,40 @@
-# Eco-Bottle Simulator — Vercel + Firebase (server-side secrets)
+# Eco-Bottle Simulator — EMQX + Firebase + Vercel
+Dashboard publik tanpa login. Lima ESP32, data mentah/agregat, Live/6/12/24 jam/Semua, CSV. Tidak ada Firebase Authentication untuk pengunjung.
 
-Dashboard lima node ESP32 (ESP1–ESP5), dengan login email/password, status node, grafik, filter Live/6/12/24 jam/Semua waktu, data Raw/Aggregated, dan ekspor CSV.
+## Alur
+- ESP32 mengirim heartbeat retained setiap 10 detik dan data raw retained setiap sampel (86,4 detik) melalui MQTT TLS EMQX. Dashboard melakukan polling 10 detik dalam mode Live. Fungsi Vercel membuka koneksi MQTT singkat, membaca retained snapshot, lalu menutup koneksi; bukan koneksi WebSocket permanen pada browser.
+- ESP32 juga POST data raw/agregat ke `/api/ingest` dengan token perangkat. Firebase Admin menyimpan log idempoten menurut event_id, termasuk timestamp. Railway tidak digunakan.
+- Jika EMQX tidak tersedia, dashboard tetap membaca riwayat Firebase dan menampilkan peringatan; status saat itu berdasarkan log terakhir, bukan heartbeat. Jika Firebase gagal, dashboard menampilkan error.
 
-## Keamanan yang dipakai
+## 1. Firebase
+Buat Realtime Database; salin URL. Project settings > Service accounts > Generate new private key (atau pakai key yang sudah sesuai). Simpan JSON di luar repository. Admin SDK membaca/menulis dari server. Jangan buka database publik. `database.rules.json` adalah contoh; jangan timpa database yang digunakan proyek lain. Tambahkan indeks `timestamp` untuk `raw/$nodeId` dan `aggregated/$nodeId` jika belum ada. Tidak perlu Web API Key atau user Firebase Auth.
 
-- Browser **tidak** menginisialisasi Firebase dan tidak menerima service-account key, Firebase Web API key, atau password database.
-- Browser login ke `/api/login`. Server memvalidasi akun ke Firebase Authentication lalu membuat session cookie `HttpOnly; Secure; SameSite=Lax`.
-- Endpoint `/api/dashboard` memeriksa session cookie dan allowlist email sebelum membaca Realtime Database menggunakan Firebase Admin SDK.
-- Kredensial hanya disimpan di Vercel Environment Variables, bukan di source code/GitHub.
-- `DASHBOARD_ALLOWED_EMAILS` wajib diisi. Email lain di Firebase Authentication tidak dapat membuka dashboard.
+## 2. EMQX
+Gunakan deployment EMQX Cloud; pada Overview salin hostname, port MQTT TLS (Serverless: 8883), dan CA certificate. Buat akun MQTT publisher untuk ESP32 dan akun subscriber read-only untuk Vercel; gunakan authorization/ACL agar publisher hanya publish topic perangkatnya, subscriber hanya subscribe `eco-bottle/+/heartbeat` dan `eco-bottle/+/raw`. Tolak hak akses lain. Jangan gunakan akun admin broker. Firmware memakai topic retained berikut:
+- `eco-bottle/ESP1/heartbeat` hingga ESP5
+- `eco-bottle/ESP1/raw` hingga ESP5
+Contoh heartbeat: `{"node_id":1,"timestamp":1795642800000}`. Timestamp epoch milidetik dari NTP. Raw memakai field sensor firmware ditambah timestamp. Tidak diperlukan webhook/rule engine. Jika broker menyediakan WSS untuk Vercel, gunakan URL WSS lengkap sesuai broker; MQTT TLS `mqtts://HOST:8883` direkomendasikan. Dokumentasi: https://docs.emqx.com/en/cloud/latest/connect_to_deployments/esp32.html
 
-> Catatan: Firebase Web API key bukan password atau kunci Admin; Firebase memang menganggapnya identifier project yang boleh terlihat pada aplikasi web. Pada versi ini API key tetap diletakkan di server agar tidak perlu ada konfigurasi Firebase di bundle browser. **Service account private key** adalah rahasia yang wajib dijaga.
+## 3. Vercel
+Upload isi folder web ke GitHub (jangan hapus .git). Import repo ke Vercel; framework Vite, root `./`, build `npm run build`, output `dist`, install `npm install`, Node 22. Tambahkan env berikut di Project Settings > Environment Variables (Production dan Preview jika dipakai):
 
-## 1. Siapkan Firebase
-
-1. Buat/pilih project Firebase.
-2. Buka **Authentication → Sign-in method → Email/Password**, aktifkan.
-3. Buka **Authentication → Users → Add user**, buat email dan password untuk login dashboard. Password dimasukkan pengguna pada halaman login, bukan ditulis di kode atau GitHub.
-4. Buka **Realtime Database**, buat database dan salin URL-nya, misalnya `https://PROJECT-ID-default-rtdb.asia-southeast1.firebasedatabase.app`.
-5. Buka **Project settings → Service accounts → Firebase Admin SDK → Generate new private key**. Unduh JSON service account. Simpan file ini secara privat; jangan commit atau mengirimkannya ke GitHub.
-6. Buka **Project settings → General → Your apps** (Web App) dan salin Firebase Web API Key (`apiKey`).
-7. Deploy `database.rules.json` ke Realtime Database Rules. Rules yang disertakan membatasi pembacaan langsung dari browser; API server memakai Admin SDK dan harus dilindungi oleh session + allowlist.
-
-## 2. Deploy ke Vercel
-
-1. Push folder project ke repository GitHub. Pastikan file service account JSON, `.env`, dan file rahasia lain **tidak** ada di repository.
-2. Di Vercel pilih **Add New → Project**, import repository tersebut. Framework akan terdeteksi sebagai Vite; Build Command `npm run build`, Output Directory `dist`.
-3. Sebelum atau sesudah deploy, buka **Project → Settings → Environment Variables**. Tambahkan variabel berikut untuk Production (tambahkan Preview/Development hanya jika memang diperlukan):
-
-| Name | Value |
+| Key | Value |
 |---|---|
-| `FIREBASE_WEB_API_KEY` | Web API Key dari Firebase Project Settings |
-| `FIREBASE_DATABASE_URL` | URL Realtime Database |
-| `FIREBASE_SERVICE_ACCOUNT` | **Seluruh isi JSON** service account, satu baris juga boleh |
-| `DASHBOARD_ALLOWED_EMAILS` | Email yang boleh login, contoh `operator@contoh.com` (bisa beberapa email dipisahkan koma) |
+| FIREBASE_DATABASE_URL | URL RTDB |
+| FIREBASE_SERVICE_ACCOUNT | Seluruh JSON private key Firebase |
+| EMQX_URL | mqtts://HOST:8883 |
+| EMQX_USERNAME | Akun subscriber read-only |
+| EMQX_PASSWORD | Password subscriber |
+| EMQX_TOPIC | eco-bottle |
+| DEVICE_INGEST_TOKEN | Token acak panjang minimal 32 karakter; samakan pada firmware |
 
-4. Untuk `FIREBASE_SERVICE_ACCOUNT`, buka JSON yang diunduh, salin seluruh `{ ... }` termasuk `private_key`, lalu tempel sebagai value Environment Variable. Jangan menaruhnya di `.env.example`, source code, atau GitHub.
-5. Klik **Save**, lalu lakukan **Redeploy** agar variabel diterapkan ke deployment.
-6. Buka domain Vercel. Login menggunakan email/password yang dibuat di Firebase Authentication dan email tersebut harus tercantum di `DASHBOARD_ALLOWED_EMAILS`.
+Jangan pakai awalan VITE_ untuk rahasia. Hapus env login lama bila ada. Deploy ulang setelah menyimpan env. URL deployment produksi harus dapat diakses tanpa Deployment Protection untuk pengunjung dan perangkat. Buat token lokal dengan `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`. Jangan commit token atau service account.
 
-### Mengubah Environment Variables
+## 4. Firmware
+Gunakan ZIP firmware terpisah. Isi secrets.h lokal, CA sesuai broker, dan NODE_ID 1 sampai 5. Pastikan Wi-Fi dapat mengakses NTP, MQTT 8883 dan HTTPS 443. Upload ESP32 setelah Vercel selesai deploy.
 
-Setiap perubahan Environment Variables perlu **Redeploy**. Jangan memakai awalan `VITE_` untuk rahasia: variabel `VITE_*` akan dimasukkan ke bundle frontend dan dapat dibaca pengunjung melalui browser.
+## 5. Database
+`nodes/ESP1/last_seen`, `nodes/ESP1/latest`, `raw/ESP1/<event_id>`, `aggregated/ESP1/<event_id>`, begitu pula ESP2–ESP5. Riwayat raw berisi sample_index, temperature, moisture, soil_adc, mq4_adc, temp_status, mq4_status, timestamp, node_id. Agregat berisi sample_index, temperature, moisture, soil_adc, mq4_adc, ch4_index, temp_status, compost_status, sample_count, daily_sample, timestamp, node_id. Timestamp epoch ms. Retry dengan event ID sama tidak menggandakan log.
 
-## 3. Jalankan lokal (opsional)
-
-Perlu Node.js 20+.
-
-```bash
-npm install
-npm run dev
-```
-
-Untuk pengujian lokal dengan backend API, buat `.env.local` berisi empat variabel di atas. `.env.local` sudah diabaikan Git. Isi `FIREBASE_SERVICE_ACCOUNT` sebagai JSON satu baris. Jangan pernah commit `.env.local`.
-
-## 4. Format data Firebase yang dibaca
-
-```text
-nodes/
-  ESP1/
-    last_seen: 1795400000000
-    latest/
-      node_id: 1
-      sample_index: 12
-      temperature: 30.25
-      moisture: 54
-      soil_adc: 1910
-      mq4_adc: 840
-      timestamp: 1795400000000
-
-raw/ESP1/{recordId}/
-  node_id: 1
-  sample_index: 12
-  temperature: 30.25
-  moisture: 54
-  soil_adc: 1910
-  mq4_adc: 840
-  temp_status: "NORMAL"
-  mq4_status: "NORMAL"
-  timestamp: 1795400000000
-
-aggregated/ESP1/{recordId}/
-  node_id: 1
-  temperature: 30.20
-  moisture: 53
-  soil_adc: 1920
-  mq4_adc: 835
-  ch4_index: 47
-  temp_status: "NORMAL"
-  compost_status: "STABIL"
-  sample_count: 100
-  daily_sample: 1
-  sample_index: 1
-  timestamp: 1795400000000
-```
-
-Ulangi path ESP1 untuk ESP2–ESP5. Setiap record harus memiliki `timestamp` Unix epoch **milidetik**. `nodes/{ESPn}/last_seen` juga harus diperbarui dengan timestamp milidetik.
-
-## 5. Penting: dashboard bukan writer perangkat
-
-API Vercel pada project ini hanya menangani **login dan pembacaan dashboard**. Firmware ESP32 perlu memiliki jalur pengiriman data tersendiri yang menulis ke struktur di atas. Jangan memasukkan service account private key ke firmware. Untuk ingest data, gunakan backend tepercaya dengan token perangkat terbatas atau mekanisme autentikasi terpisah. Jangan membuka `.write: true` untuk seluruh database.
-
-## 6. Struktur project
-
-```text
-eco-bottle-simulator-web/
-├── api/
-│   ├── login.js
-│   ├── logout.js
-│   ├── session.js
-│   └── dashboard.js
-├── server/
-│   └── firebase-admin.js
-├── src/
-│   ├── firebase.js       # client wrapper ke API Vercel; tanpa secret
-│   ├── main.js
-│   └── styles.css
-├── database.rules.json
-├── .env.example
-├── .gitignore
-├── firebase.json
-├── index.html
-├── package.json
-└── vercel.json
-```
-
-## 7. Checklist sebelum GitHub
-
-- [ ] Tidak ada file service account JSON di folder project/repository.
-- [ ] Tidak ada `.env`, `.env.local`, token, password, atau private key yang di-commit.
-- [ ] `.gitignore` tetap aktif.
-- [ ] `DASHBOARD_ALLOWED_EMAILS` diisi hanya email yang berwenang.
-- [ ] Realtime Database Rules tidak mengizinkan read/write publik.
-- [ ] Service account hanya disimpan di Vercel Environment Variables.
+## 6. Pengujian
+`npm install` lalu `npm run build`. `npm run dev` hanya frontend; fungsi server tersedia pada `npx vercel dev` atau deployment. Cek MQTTX untuk topic retained; cek Serial Monitor (MQTT CONNECTED, LOG raw HTTP 200), kemudian Firebase dan dashboard. Pastikan export CSV sesuai filter. `node --test tests/*.test.js` menguji parser tanpa koneksi cloud. Uji integrasi nyata memerlukan akun, broker, deployment, dan firmware fisik. Mode Live melakukan pembacaan berkala; jumlah request/kuota Vercel dan Firebase bertambah dengan jumlah pengunjung. Dashboard dan log baca publik; endpoint tulis memerlukan token. Tidak ada jaminan log saat mati listrik sebelum berhasil dikirim karena buffer masih RAM. Retry HTTP menahan sampling sampai log pending tersimpan.

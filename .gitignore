@@ -5,3 +5,8 @@ dist/
 !.env.example
 .vercel/
 .DS_Store
+
+# Firebase private keys (simpan di luar folder project)
+*firebase-adminsdk*.json
+service-account*.json
+serviceAccount*.json

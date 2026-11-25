@@ -1,10 +1,6 @@
 import Chart from 'chart.js/auto';
 import {
   firebaseConfigured,
-  authRequired,
-  watchAuth,
-  loginWithEmail,
-  logout,
   loadFirebaseDashboard,
 } from './firebase.js';
 import './styles.css';
@@ -21,6 +17,7 @@ const state = {
   records: [],
   loading: false,
   demo: !firebaseConfigured,
+  mqttStatus: 'loading',
   chart: null,
   refreshTimer: null,
 };
@@ -28,13 +25,12 @@ const state = {
 const $ = (id) => document.getElementById(id);
 const els = {
   connectionPill: $('connectionPill'), connectionText: $('connectionText'),
-  refreshBtn: $('refreshBtn'), exportBtn: $('exportBtn'), tableExportBtn: $('tableExportBtn'), logoutBtn: $('logoutBtn'),
+  refreshBtn: $('refreshBtn'), exportBtn: $('exportBtn'), tableExportBtn: $('tableExportBtn'),
   notice: $('notice'), currentDate: $('currentDate'), deviceSelect: $('deviceSelect'), rangeSelect: $('rangeSelect'), typeSelect: $('typeSelect'),
   onlineCount: $('onlineCount'), onlineFoot: $('onlineFoot'), dataCount: $('dataCount'), lastUpdate: $('lastUpdate'), lastUpdateFoot: $('lastUpdateFoot'), selectedStatus: $('selectedStatus'), selectedStatusFoot: $('selectedStatusFoot'),
   deviceGrid: $('deviceGrid'), sensorFocusLabel: $('sensorFocusLabel'), sensorTemperature: $('sensorTemperature'), sensorTemperatureFoot: $('sensorTemperatureFoot'), sensorMoisture: $('sensorMoisture'), sensorMoistureFoot: $('sensorMoistureFoot'), moistureMeter: $('moistureMeter'), sensorGas: $('sensorGas'), sensorGasUnit: $('sensorGasUnit'), gasDescription: $('gasDescription'), sensorGasFoot: $('sensorGasFoot'),
   metricTabs: $('metricTabs'), historyChart: $('historyChart'), emptyChart: $('emptyChart'), chartSubtitle: $('chartSubtitle'), infoType: $('infoType'), infoRange: $('infoRange'), infoDevice: $('infoDevice'), infoRecords: $('infoRecords'),
   logHead: $('logHead'), logBody: $('logBody'), recordCount: $('recordCount'), tableFoot: $('tableFoot'),
-  authOverlay: $('authOverlay'), loginForm: $('loginForm'), loginEmail: $('loginEmail'), loginPassword: $('loginPassword'), authError: $('authError'), loginButton: $('loginButton'),
 };
 
 function showNotice(message, kind = 'info') {
@@ -99,7 +95,7 @@ function getLatestRecord(nodeId) {
 function getLastSeen(nodeId) {
   const meta = state.nodes[nodeId] || {};
   const latest = getLatestRecord(nodeId);
-  return meta.last_seen || latest?.timestamp || null;
+  return state.mqttStatus === 'connected' ? (meta.last_seen ?? null) : (meta.last_seen || latest?.timestamp || null);
 }
 function isOnline(nodeId) {
   const lastSeen = getLastSeen(nodeId);
@@ -186,16 +182,19 @@ async function loadData() {
       const result = await loadFirebaseDashboard({ nodeIds: NODE_IDS, type: state.type, rangeHours: rangeHours() });
       state.nodes = result.nodes;
       state.records = result.records;
+      state.mqttStatus = result.mqttStatus;
     }
     hideNotice();
-    setConnection(state.demo ? 'demo' : 'connected', state.demo ? 'Mode DEMO' : 'Firebase terhubung');
+    setConnection(state.demo ? 'demo' : 'connected', state.demo ? 'Mode DEMO' : state.mqttStatus === 'connected' ? 'EMQX + Firebase' : 'Firebase saja');
+    if (!state.demo && state.mqttStatus !== 'connected') showNotice('EMQX belum terhubung. Riwayat Firebase tetap tersedia; status perangkat menggunakan waktu log terakhir.', 'warning');
     renderAll();
   } catch (error) {
     console.error(error);
     setConnection('error', 'Gagal memuat');
-    showNotice(`Gagal mengambil data Firebase: ${error.message || error}. Periksa konfigurasi, login, Firebase Rules, dan field timestamp.`, 'error');
+    showNotice(`Gagal mengambil data Firebase: ${error.message || error}. Periksa konfigurasi server, koneksi Firebase, dan field timestamp.`, 'error');
     state.nodes = {};
     state.records = [];
+    state.mqttStatus = 'error';
     renderAll();
   } finally {
     state.loading = false;
@@ -406,54 +405,21 @@ function bindUi() {
     els.metricTabs.querySelectorAll('button').forEach((item) => item.classList.toggle('active', item === button));
     renderChart(getFilteredRecords());
   }));
-  els.loginForm.addEventListener('submit', async (event) => {
-    event.preventDefault();
-    els.authError.hidden = true;
-    els.loginButton.disabled = true;
-    els.loginButton.textContent = 'Memproses...';
-    try {
-      await loginWithEmail(els.loginEmail.value.trim(), els.loginPassword.value);
-    } catch (error) {
-      els.authError.textContent = error.message || 'Login gagal. Periksa email dan password.';
-      els.authError.hidden = false;
-    } finally {
-      els.loginButton.disabled = false;
-      els.loginButton.textContent = 'Masuk';
-    }
-  });
-  els.logoutBtn.addEventListener('click', async () => { await logout(); });
+
 }
 
 function startDashboard() {
-  els.authOverlay.hidden = true;
-  els.logoutBtn.hidden = state.demo || !authRequired;
   updateDate();
   if (state.demo) {
     showNotice('Mode DEMO aktif. Data yang terlihat adalah data simulasi; isi file .env dengan konfigurasi Firebase untuk membaca data perangkat sebenarnya.', 'warning');
     setConnection('demo', 'Mode DEMO');
   } else {
     hideNotice();
-    setConnection('connected', 'Firebase terhubung');
+    setConnection('loading', 'Memeriksa EMQX & Firebase...');
   }
   loadData();
   configureLiveRefresh();
 }
 
 bindUi();
-updateDate();
-if (firebaseConfigured && authRequired) {
-  setConnection('loading', 'Menunggu login...');
-  els.authOverlay.hidden = false;
-  watchAuth((user) => {
-    if (user) {
-      startDashboard();
-    } else {
-      if (state.refreshTimer) clearInterval(state.refreshTimer);
-      els.authOverlay.hidden = false;
-      els.logoutBtn.hidden = true;
-      setConnection('disconnected', 'Belum login');
-    }
-  });
-} else {
-  startDashboard();
-}
+startDashboard();

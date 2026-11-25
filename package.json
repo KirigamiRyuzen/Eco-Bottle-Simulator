@@ -10,7 +10,8 @@
   },
   "dependencies": {
     "chart.js": "^4.5.0",
-    "firebase-admin": "^13.5.0"
+    "firebase-admin": "^13.5.0",
+    "mqtt": "^5.14.1"
   },
   "devDependencies": {
     "vite": "^7.1.12"
