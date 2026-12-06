@@ -1,6 +1,6 @@
+import { gasValue, gasDisplay, csvCell } from './display-data.js';
 import Chart from 'chart.js/auto';
 import {
-  firebaseConfigured,
   loadFirebaseDashboard,
 } from './firebase.js';
 import './styles.css';
@@ -16,7 +16,7 @@ const state = {
   nodes: {},
   records: [],
   loading: false,
-  demo: !firebaseConfigured,
+  requestVersion: 0,
   mqttStatus: 'loading',
   chart: null,
   refreshTimer: null,
@@ -43,6 +43,7 @@ function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 }
 function formatNumber(value, digits = 1) {
+  if (value === null || value === undefined || value === '') return '—';
   const number = Number(value);
   return Number.isFinite(number) ? number.toLocaleString('id-ID', { maximumFractionDigits: digits, minimumFractionDigits: digits }) : '—';
 }
@@ -87,7 +88,7 @@ function getFilteredRecords() {
 }
 function getLatestRecord(nodeId) {
   const meta = state.nodes[nodeId];
-  if (state.type === 'raw' && meta?.latest && meta.latest.timestamp) return meta.latest;
+  if (state.range === 'live' && state.type === 'raw' && meta?.latest && meta.latest.timestamp) return meta.latest;
   return state.records
     .filter((record) => record.node === nodeId)
     .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0))[0] || null;
@@ -99,107 +100,55 @@ function getLastSeen(nodeId) {
 }
 function isOnline(nodeId) {
   const lastSeen = getLastSeen(nodeId);
-  return Boolean(lastSeen && Date.now() - lastSeen <= ONLINE_TIMEOUT_MS);
+  return state.mqttStatus === 'connected' && Boolean(lastSeen && Date.now() - lastSeen <= ONLINE_TIMEOUT_MS);
 }
 function getFocusNode() {
   if (state.device !== 'all') return state.device;
   return [...NODE_IDS].sort((a, b) => (getLastSeen(b) || 0) - (getLastSeen(a) || 0))[0];
 }
-function gasValue(record) {
-  if (!record) return null;
-  if (state.type === 'aggregated' && record.ch4_index !== undefined && record.ch4_index !== null) return record.ch4_index;
-  return record.mq4_adc;
-}
-function gasLabel() {
-  return state.type === 'aggregated' ? 'CH₄ Index / MQ-4 ADC' : 'MQ-4 ADC';
-}
-
-function generateDemoData() {
-  const now = Date.now();
-  const nodes = {};
-  const raw = [];
-  const aggregated = [];
-  NODE_IDS.forEach((nodeId, index) => {
-    const nodeNumber = index + 1;
-    const offline = nodeId === 'ESP4';
-    const lastSeen = now - (offline ? 8 * 60_000 : (index * 1300));
-    const baseTemp = 29 + index * 0.8;
-    const baseMoisture = 52 + index * 3;
-    const baseGas = 800 + index * 65;
-    nodes[nodeId] = { last_seen: lastSeen, latest: null };
-    for (let i = 143; i >= 0; i--) {
-      const timestamp = now - i * 10 * 60_000;
-      const wave = Math.sin((i + index * 7) / 9);
-      const record = {
-        node: nodeId, node_id: nodeNumber, record_id: `demo-${nodeId}-${i}`, record_type: 'raw', timestamp,
-        sample_index: (143 - i) % 100 + 1,
-        temperature: Number((baseTemp + wave * 1.7 + Math.cos(i / 15) * 0.5).toFixed(2)),
-        moisture: Math.round(Math.min(100, Math.max(0, baseMoisture + wave * 8))),
-        soil_adc: Math.round(3100 - (baseMoisture + wave * 8) * 22),
-        mq4_adc: Math.round(baseGas + Math.sin(i / 6) * 170 + Math.cos(i / 17) * 70),
-        temp_status: 'NORMAL', mq4_status: 'NORMAL',
-      };
-      raw.push(record);
-    }
-    for (let i = 9; i >= 0; i--) {
-      const timestamp = now - i * 2.4 * 60 * 60_000;
-      const wave = Math.sin((i + index * 2) / 2.4);
-      aggregated.push({
-        node: nodeId, node_id: nodeNumber, record_id: `demo-agg-${nodeId}-${i}`, record_type: 'aggregated', timestamp,
-        temperature: Number((baseTemp + wave * 1.3).toFixed(2)), moisture: Math.round(baseMoisture + wave * 5),
-        soil_adc: Math.round(3100 - baseMoisture * 22), mq4_adc: Math.round(baseGas + wave * 90), ch4_index: Math.round(42 + index * 5 + wave * 7),
-        temp_status: 'NORMAL', compost_status: 'STABIL', sample_count: 100, daily_sample: (10 - i), sample_index: (10 - i),
-      });
-    }
-    nodes[nodeId].latest = raw.filter((row) => row.node === nodeId).at(-1);
-  });
-  return { nodes, raw, aggregated };
-}
-
-const demoData = generateDemoData();
-let demoRefreshCount = 0;
-async function loadDemoData() {
-  demoRefreshCount += 1;
-  const records = state.type === 'raw' ? demoData.raw : demoData.aggregated;
-  const cutoff = rangeHours() === null ? null : Date.now() - rangeHours() * 60 * 60_000;
-  state.nodes = demoData.nodes;
-  state.records = records.filter((row) => cutoff === null || row.timestamp >= cutoff);
-  if (state.range === 'live') {
-    NODE_IDS.forEach((nodeId) => { state.nodes[nodeId].last_seen = Date.now() - (nodeId === 'ESP4' ? 8 * 60_000 : 0); });
-  }
-}
+const gasStatus = {
+  WARMUP:'Pemanasan sensor', UNCALIBRATED:'Perlu kalibrasi', INVALID:'ADC tidak valid',
+  BELOW_RANGE:'Di bawah rentang nominal', ABOVE_RANGE:'Di atas rentang nominal',
+  ESTIMATE:'Estimasi CH₄', PARTIAL_RANGE:'Estimasi dari sebagian sampel valid',
+  MIXED_RANGE:'Status sampel beragam'
+};
 
 async function loadData() {
-  if (state.loading) return;
+  // Filter baru tidak boleh ditimpa response filter lama.
+  const version = ++state.requestVersion;
   state.loading = true;
   els.refreshBtn.disabled = true;
+  els.exportBtn.disabled = true;
+  els.tableExportBtn.disabled = true;
   els.refreshBtn.classList.add('is-loading');
   setConnection('loading', 'Memuat data...');
   try {
-    if (state.demo) {
-      await loadDemoData();
-    } else {
-      const result = await loadFirebaseDashboard({ nodeIds: NODE_IDS, type: state.type, rangeHours: rangeHours() });
-      state.nodes = result.nodes;
-      state.records = result.records;
-      state.mqttStatus = result.mqttStatus;
-    }
+    const result = await loadFirebaseDashboard({ nodeIds: NODE_IDS, type: state.type, rangeHours: rangeHours() });
+    if (version !== state.requestVersion) return;
+    state.nodes = result.nodes;
+    state.records = result.records;
+    state.mqttStatus = result.mqttStatus;
     hideNotice();
-    setConnection(state.demo ? 'demo' : 'connected', state.demo ? 'Mode DEMO' : state.mqttStatus === 'connected' ? 'EMQX + Firebase' : 'Firebase saja');
-    if (!state.demo && state.mqttStatus !== 'connected') showNotice('EMQX belum terhubung. Riwayat Firebase tetap tersedia; status perangkat menggunakan waktu log terakhir.', 'warning');
+    setConnection('connected', state.mqttStatus === 'connected' ? 'EMQX + Firebase' : 'Firebase saja');
+    if (state.mqttStatus !== 'connected') showNotice('EMQX belum terhubung. Riwayat Firebase tersedia; status online tidak dapat dipastikan.', 'warning');
     renderAll();
   } catch (error) {
+    if (version !== state.requestVersion) return;
     console.error(error);
     setConnection('error', 'Gagal memuat');
-    showNotice(`Gagal mengambil data Firebase: ${error.message || error}. Periksa konfigurasi server, koneksi Firebase, dan field timestamp.`, 'error');
+    showNotice(`Gagal mengambil data: ${error.message || error}. Periksa konfigurasi Vercel dan Firebase.`, 'error');
     state.nodes = {};
     state.records = [];
     state.mqttStatus = 'error';
     renderAll();
   } finally {
-    state.loading = false;
-    els.refreshBtn.disabled = false;
-    els.refreshBtn.classList.remove('is-loading');
+    if (version === state.requestVersion) {
+      state.loading = false;
+      els.refreshBtn.disabled = false;
+      els.exportBtn.disabled = false;
+      els.tableExportBtn.disabled = false;
+      els.refreshBtn.classList.remove('is-loading');
+    }
   }
 }
 
@@ -210,18 +159,18 @@ function setConnection(status, text) {
 
 function renderSummary(records) {
   const online = NODE_IDS.filter(isOnline).length;
-  els.onlineCount.textContent = `${online}/5`;
-  els.onlineFoot.textContent = online === 5 ? 'Semua perangkat terhubung' : `${5 - online} perangkat tidak aktif / belum mengirim heartbeat`;
+  els.onlineCount.textContent = state.mqttStatus === 'connected' ? `${online}/5` : '—';
+  els.onlineFoot.textContent = state.mqttStatus !== 'connected' ? 'Heartbeat tidak tersedia' : online === 5 ? 'Semua perangkat terhubung' : `${5 - online} perangkat tidak aktif / belum mengirim heartbeat`;
   els.dataCount.textContent = records.length.toLocaleString('id-ID');
   const latest = records.find((row) => row.timestamp) || null;
   els.lastUpdate.textContent = latest ? formatShortTime(latest.timestamp) : '—';
   els.lastUpdateFoot.textContent = latest ? `${latest.node} · ${formatDateTime(latest.timestamp)}` : 'Belum ada pembacaan';
   if (state.device === 'all') {
-    els.selectedStatus.textContent = `${online} / 5 Online`;
+    els.selectedStatus.textContent = state.mqttStatus === 'connected' ? `${online} / 5 Online` : 'Tidak diketahui';
     els.selectedStatusFoot.textContent = 'Ringkasan seluruh perangkat';
   } else {
     const onlineSelected = isOnline(state.device);
-    els.selectedStatus.textContent = onlineSelected ? 'Online' : 'Offline';
+    els.selectedStatus.textContent = state.mqttStatus !== 'connected' ? 'Tidak diketahui' : onlineSelected ? 'Online' : 'Offline';
     els.selectedStatusFoot.textContent = `Heartbeat: ${formatDateTime(getLastSeen(state.device))}`;
   }
 }
@@ -233,11 +182,11 @@ function renderDevices() {
     const selected = state.device === nodeId;
     const temp = record ? formatNumber(record.temperature, 1) : '—';
     const moisture = record ? formatNumber(record.moisture, 0) : '—';
-    const mq4 = record ? formatNumber(record.mq4_adc, 0) : '—';
+    const mq4 = gasDisplay(record);
     return `<button class="device-card ${selected ? 'selected' : ''}" data-node="${nodeId}" type="button" aria-pressed="${selected}">
       <div class="device-card-top"><span class="device-icon">⌁</span><span class="device-index">NODE 0${index + 1}</span></div>
-      <div class="device-title-row"><h3>${nodeId}</h3><span class="status-badge ${online ? 'online' : 'offline'}"><i></i>${online ? 'Online' : 'Offline'}</span></div>
-      <div class="device-metrics"><div><span>Suhu</span><strong>${temp}<small>°C</small></strong></div><div><span>Kelembapan</span><strong>${moisture}<small>%</small></strong></div><div><span>MQ-4 ADC</span><strong>${mq4}</strong></div></div>
+      <div class="device-title-row"><h3>${nodeId}</h3><span class="status-badge ${online ? 'online' : 'offline'}"><i></i>${state.mqttStatus !== 'connected' ? 'Unknown' : online ? 'Online' : 'Offline'}</span></div>
+      <div class="device-metrics"><div><span>Suhu</span><strong>${temp}<small>°C</small></strong></div><div><span>Kelembapan</span><strong>${moisture}<small>%</small></strong></div><div><span>CH₄ estimasi</span><strong>${escapeHtml(mq4)}<small> ppm</small></strong></div></div>
       <div class="device-last-seen">Last seen · ${formatDateTime(getLastSeen(nodeId))}</div>
     </button>`;
   }).join('');
@@ -259,37 +208,36 @@ function renderSensors() {
   els.sensorMoisture.textContent = record ? formatNumber(record.moisture, 0) : '—';
   els.moistureMeter.style.width = `${Math.max(0, Math.min(100, Number(record?.moisture) || 0))}%`;
   els.sensorMoistureFoot.textContent = record?.soil_adc !== undefined ? `Soil ADC: ${record.soil_adc}` : 'Nilai persentase dari firmware';
-  const gas = gasValue(record);
-  els.sensorGas.textContent = gas === null || gas === undefined ? '—' : formatNumber(gas, 0);
-  const hasIndex = state.type === 'aggregated' && record?.ch4_index !== undefined;
-  els.sensorGasUnit.textContent = hasIndex ? 'Index' : 'ADC';
-  els.gasDescription.textContent = hasIndex ? 'Indeks gas dari data agregat' : 'Pembacaan ADC sensor MQ-4';
-  els.sensorGasFoot.textContent = hasIndex ? `MQ-4 ADC: ${record.mq4_adc ?? '—'} · Bukan ppm` : 'Nilai ADC, bukan konsentrasi ppm';
+  els.sensorGas.textContent = gasDisplay(record);
+  els.sensorGasUnit.textContent = 'ppm';
+  els.gasDescription.textContent = 'Estimasi metana (MQ-4)';
+  els.sensorGasFoot.textContent = `${gasStatus[record?.ch4_status] || 'Belum ada estimasi ppm'} · ADC: ${record?.mq4_adc ?? '—'}`;
 }
 
 function metricConfig() {
   if (state.metric === 'temperature') return { label: 'Suhu (°C)', key: 'temperature', color: '#3278e8' };
   if (state.metric === 'moisture') return { label: 'Kelembapan (%)', key: 'moisture', color: '#08a5b9' };
-  return state.type === 'aggregated'
-    ? { label: 'CH₄ Index', key: 'ch4_index', fallback: 'mq4_adc', color: '#8a50cf' }
-    : { label: 'MQ-4 ADC', key: 'mq4_adc', color: '#8a50cf' };
+  if (state.metric === 'adc') return { label: 'MQ-4 ADC (mentah)', key: 'mq4_adc', color: '#8a50cf' };
+  return { label: 'Estimasi CH₄ (ppm)', key: 'ch4_ppm', color: '#8a50cf' };
 }
 
 function renderChart(records) {
   const config = metricConfig();
-  const filtered = records.filter((row) => row.timestamp && (row[config.key] !== undefined || (config.fallback && row[config.fallback] !== undefined)));
+  const value = row => config.key === 'ch4_ppm' ? gasValue(row) : (typeof row[config.key] === 'number' && Number.isFinite(row[config.key]) ? row[config.key] : null);
+  const filtered = records.filter(row => row.timestamp);
   const grouped = state.device === 'all' ? NODE_IDS : [state.device];
   const datasets = grouped.map((nodeId, index) => {
     const rows = filtered.filter((row) => row.node === nodeId).sort((a, b) => a.timestamp - b.timestamp);
     const palette = ['#3478e8', '#0aa4b8', '#8b50cf', '#e19b36', '#269b70'];
     return {
       label: nodeId,
-      data: rows.map((row) => ({ x: row.timestamp, y: Number(row[config.key] ?? row[config.fallback]) })),
+      data: rows.map((row) => ({ x: row.timestamp, y: value(row) })),
       borderColor: palette[index], backgroundColor: palette[index], borderWidth: 2, pointRadius: rows.length > 80 ? 0 : 2,
-      pointHoverRadius: 4, tension: 0.28, fill: false,
+      pointHoverRadius: 4, tension: 0.28, fill: false, spanGaps: false,
     };
-  }).filter((dataset) => dataset.data.length);
+  }).filter((dataset) => dataset.data.some(point => point.y !== null));
 
+  els.emptyChart.textContent = config.key === 'ch4_ppm' ? 'Belum ada estimasi CH₄ dalam rentang nominal untuk filter ini.' : 'Belum ada data untuk ditampilkan.';
   els.emptyChart.hidden = datasets.length > 0;
   els.historyChart.hidden = datasets.length === 0;
   els.chartSubtitle.textContent = `${config.label} · ${rangeLabel()} · ${state.device === 'all' ? 'Semua perangkat' : state.device}`;
@@ -311,15 +259,16 @@ function renderChart(records) {
 function renderTable(records) {
   const columns = [
     ['timestamp', 'Waktu (WIB)'], ['node', 'Perangkat'], ['temperature', 'Suhu (°C)'], ['moisture', 'Kelembapan (%)'],
-    ['soil_adc', 'Soil ADC'], ['mq4_adc', 'MQ-4 ADC'],
+    ['soil_adc', 'Soil ADC'], ['mq4_adc', 'MQ-4 ADC'], ['ch4_ppm', 'CH₄ estimasi (ppm)'], ['ch4_status', 'Status CH₄'],
   ];
-  if (state.type === 'aggregated') columns.push(['ch4_index', 'CH₄ Index'], ['compost_status', 'Status Kompos'], ['sample_count', 'Jumlah Sampel']);
+  if (state.type === 'aggregated') columns.push(['ch4_index', 'CH₄ Index'], ['compost_status', 'Status Kompos'], ['sample_count', 'Jumlah Sampel'], ['ch4_valid_count', 'Sampel CH₄ valid']);
   else columns.push(['sample_index', 'Sample Index'], ['temp_status', 'Status Suhu'], ['mq4_status', 'Status MQ-4']);
   els.logHead.innerHTML = `<tr>${columns.map(([, label]) => `<th>${label}</th>`).join('')}</tr>`;
   const shown = records.slice(0, TABLE_LIMIT);
   els.logBody.innerHTML = shown.length ? shown.map((row) => `<tr>${columns.map(([key]) => {
     let value = row[key];
     if (key === 'timestamp') value = formatDateTime(value);
+    else if (key === 'ch4_ppm') value = gasDisplay(row);
     else if (key === 'temperature') value = value === undefined ? '—' : formatNumber(value, 2);
     else if (key === 'moisture') value = value === undefined ? '—' : formatNumber(value, 0);
     else if (value === undefined || value === null || value === '') value = '—';
@@ -348,11 +297,8 @@ function renderAll() {
   renderInfo(records);
 }
 
-function csvCell(value) {
-  const text = value === undefined || value === null ? '' : String(value);
-  return `"${text.replace(/"/g, '""')}"`;
-}
 function exportCsv() {
+  if (state.loading) return;
   const records = getFilteredRecords();
   if (!records.length) {
     showNotice('Tidak ada data untuk diekspor. Pastikan data sudah tersedia atau ubah filter.', 'warning');
@@ -360,12 +306,12 @@ function exportCsv() {
   }
   const headers = [
     'timestamp_wib', 'device', 'record_type', 'node_id', 'temperature_c', 'moisture_percent',
-    'soil_adc', 'mq4_adc', 'ch4_index', 'temp_status', 'mq4_status', 'compost_status',
+    'soil_adc', 'mq4_adc', 'mq4_adc_mv', 'ch4_ppm', 'ch4_status', 'ch4_valid_count', 'ch4_index', 'temp_status', 'mq4_status', 'compost_status',
     'sample_count', 'daily_sample', 'sample_index', 'record_id',
   ];
   const rows = records.map((row) => [
     row.timestamp ? formatDateTime(row.timestamp) : '', row.node, row.record_type, row.node_id,
-    row.temperature, row.moisture, row.soil_adc, row.mq4_adc, row.ch4_index,
+    row.temperature, row.moisture, row.soil_adc, row.mq4_adc, row.mq4_adc_mv, gasValue(row), row.ch4_status, row.ch4_valid_count, row.ch4_index,
     row.temp_status, row.mq4_status, row.compost_status, row.sample_count,
     row.daily_sample, row.sample_index, row.record_id,
   ]);
@@ -390,7 +336,7 @@ function updateDate() {
 function configureLiveRefresh() {
   if (state.refreshTimer) clearInterval(state.refreshTimer);
   state.refreshTimer = null;
-  if (state.range === 'live') state.refreshTimer = setInterval(loadData, 10_000);
+  if (state.range === 'live') state.refreshTimer = setInterval(() => { if (!state.loading) loadData(); }, 10_000);
 }
 
 function bindUi() {
@@ -410,13 +356,7 @@ function bindUi() {
 
 function startDashboard() {
   updateDate();
-  if (state.demo) {
-    showNotice('Mode DEMO aktif. Data yang terlihat adalah data simulasi; isi file .env dengan konfigurasi Firebase untuk membaca data perangkat sebenarnya.', 'warning');
-    setConnection('demo', 'Mode DEMO');
-  } else {
-    hideNotice();
-    setConnection('loading', 'Memeriksa EMQX & Firebase...');
-  }
+  setConnection('loading', 'Memeriksa EMQX & Firebase...');
   loadData();
   configureLiveRefresh();
 }

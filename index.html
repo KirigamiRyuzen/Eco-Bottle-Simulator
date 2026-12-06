@@ -63,12 +63,12 @@
         <section class="sensor-grid" id="sensorGrid">
           <article class="sensor-card sensor-temperature"><div class="sensor-card-top"><span class="sensor-icon">♨</span><span class="sensor-number">SENSOR 01</span></div><div class="sensor-name">Temperature</div><div class="sensor-description">DS18B20 · Suhu kompos</div><div class="sensor-reading"><strong id="sensorTemperature">—</strong><span>°C</span></div><div class="sensor-foot" id="sensorTemperatureFoot">Belum ada pembacaan</div></article>
           <article class="sensor-card sensor-moisture"><div class="sensor-card-top"><span class="sensor-icon">≈</span><span class="sensor-number">SENSOR 02</span></div><div class="sensor-name">Soil Moisture</div><div class="sensor-description">Kelembapan media kompos</div><div class="sensor-reading"><strong id="sensorMoisture">—</strong><span>%</span></div><div class="sensor-meter"><span id="moistureMeter"></span></div><div class="sensor-foot" id="sensorMoistureFoot">Nilai persentase dari firmware</div></article>
-          <article class="sensor-card sensor-gas"><div class="sensor-card-top"><span class="sensor-icon">☁</span><span class="sensor-number">SENSOR 03</span></div><div class="sensor-name">MQ-4 Gas Sensor</div><div class="sensor-description" id="gasDescription">Pembacaan ADC sensor MQ-4</div><div class="sensor-reading"><strong id="sensorGas">—</strong><span id="sensorGasUnit">ADC</span></div><div class="sensor-foot" id="sensorGasFoot">Bukan konsentrasi ppm</div></article>
+          <article class="sensor-card sensor-gas"><div class="sensor-card-top"><span class="sensor-icon">☁</span><span class="sensor-number">SENSOR 03</span></div><div class="sensor-name">Methane (CH₄)</div><div class="sensor-description" id="gasDescription">Estimasi metana dari MQ-4</div><div class="sensor-reading"><strong id="sensorGas">—</strong><span id="sensorGasUnit">ppm</span></div><div class="sensor-foot" id="sensorGasFoot">Menunggu estimasi sensor</div></article>
         </section>
 
         <section class="content-grid">
           <article class="panel chart-panel">
-            <div class="panel-heading"><div><div class="eyebrow">DATA ANALYTICS</div><h2>Grafik Riwayat Sensor</h2><p id="chartSubtitle">Tren pembacaan berdasarkan rentang waktu</p></div><div class="metric-tabs" id="metricTabs"><button class="active" data-metric="temperature">Suhu</button><button data-metric="moisture">Kelembapan</button><button data-metric="gas">MQ-4</button></div></div>
+            <div class="panel-heading"><div><div class="eyebrow">DATA ANALYTICS</div><h2>Grafik Riwayat Sensor</h2><p id="chartSubtitle">Tren pembacaan berdasarkan rentang waktu</p></div><div class="metric-tabs" id="metricTabs"><button class="active" data-metric="temperature">Suhu</button><button data-metric="moisture">Kelembapan</button><button data-metric="gas">CH₄</button><button data-metric="adc">ADC</button></div></div>
             <div class="chart-wrap"><canvas id="historyChart" aria-label="Grafik riwayat sensor"></canvas><div class="empty-chart" id="emptyChart" hidden>Belum ada data untuk ditampilkan.</div></div>
           </article>
           <article class="panel info-panel">
@@ -77,7 +77,7 @@
             <div class="info-row"><span>Rentang waktu</span><strong id="infoRange">Live · 6 jam</strong></div>
             <div class="info-row"><span>Perangkat</span><strong id="infoDevice">Semua</strong></div>
             <div class="info-row"><span>Jumlah log</span><strong id="infoRecords">0</strong></div>
-            <div class="info-note"><strong>Catatan MQ-4</strong><p>Data mentah ditampilkan sebagai ADC. Data agregat dapat menyertakan <code>ch4_index</code>. Nilai tersebut bukan ppm kecuali firmware dan kalibrasi mendukung konversi ppm.</p></div>
+            <div class="info-note"><strong>Catatan MQ-4</strong><p>CH₄ merupakan estimasi dari firmware, bukan hasil kalibrasi gas standar. Rentang nominal 300–10.000 ppm. Data di luar rentang, belum kalibrasi, atau ADC tidak valid tidak digrafikkan sebagai ppm. ADC dan indeks lama tetap tersedia pada log.</p></div>
           </article>
         </section>
 

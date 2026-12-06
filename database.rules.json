@@ -4,19 +4,28 @@
     ".write": false,
     "nodes": {
       "$nodeId": {
-        ".read": "auth != null"
+        ".write": "$nodeId.matches(/^ESP[1-5]$/) && newData.exists()",
+        "last_seen": { ".validate": "newData.isNumber()" },
+        "latest": { ".validate": "newData.hasChildren(['node_id','timestamp','temperature','moisture','mq4_adc']) && newData.child('timestamp').isNumber() && newData.child('temperature').isNumber() && newData.child('moisture').isNumber() && newData.child('mq4_adc').isNumber()" },
+        "$other": { ".validate": false }
       }
     },
     "raw": {
       "$nodeId": {
-        ".read": "auth != null",
-        ".indexOn": ["timestamp"]
+        ".indexOn": ["timestamp"],
+        "$eventId": {
+          ".write": "$nodeId.matches(/^ESP[1-5]$/) && newData.exists()",
+          ".validate": "newData.hasChildren(['node_id','timestamp','temperature','moisture','mq4_adc']) && newData.child('timestamp').isNumber() && newData.child('temperature').isNumber() && newData.child('moisture').isNumber() && newData.child('mq4_adc').isNumber()"
+        }
       }
     },
     "aggregated": {
       "$nodeId": {
-        ".read": "auth != null",
-        ".indexOn": ["timestamp"]
+        ".indexOn": ["timestamp"],
+        "$eventId": {
+          ".write": "$nodeId.matches(/^ESP[1-5]$/) && newData.exists()",
+          ".validate": "newData.hasChildren(['node_id','timestamp','temperature','moisture','mq4_adc']) && newData.child('timestamp').isNumber() && newData.child('temperature').isNumber() && newData.child('moisture').isNumber() && newData.child('mq4_adc').isNumber()"
+        }
       }
     }
   }
