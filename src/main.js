@@ -19,10 +19,11 @@ const state = {
   requestVersion: 0,
   mqttStatus: 'loading',
   chart: null,
-  refreshTimer: null,
+  refreshTimer: null
 };
 
-const $ = (id) => document.getElementById(id);
+const $ = id => document.getElementById(id);
+
 const els = {
   connectionPill: $('connectionPill'),
   connectionText: $('connectionText'),
@@ -63,7 +64,7 @@ const els = {
   logHead: $('logHead'),
   logBody: $('logBody'),
   recordCount: $('recordCount'),
-  tableFoot: $('tableFoot'),
+  tableFoot: $('tableFoot')
 };
 
 function showNotice(message, kind = 'info') {
@@ -77,7 +78,7 @@ function hideNotice() {
 }
 
 function escapeHtml(value) {
-  return String(value ?? '').replace(/[&<>"']/g, (char) => ({
+  return String(value ?? '').replace(/[&<>"']/g, char => ({
     '&': '&amp;',
     '<': '&lt;',
     '>': '&gt;',
@@ -87,8 +88,11 @@ function escapeHtml(value) {
 }
 
 function formatNumber(value, digits = 1) {
-  if (value === null || value === undefined || value === '') return '—';
+  if (value === null || value === undefined || value === '')
+    return '—';
+
   const number = Number(value);
+
   return Number.isFinite(number)
     ? number.toLocaleString('id-ID', {
         maximumFractionDigits: digits,
@@ -98,13 +102,16 @@ function formatNumber(value, digits = 1) {
 }
 
 function toMillis(value) {
-  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (typeof value === 'number' && Number.isFinite(value))
+    return value;
+
   if (typeof value === 'string') {
     const numeric = Number(value);
     if (Number.isFinite(numeric) && numeric > 0) return numeric;
     const parsed = Date.parse(value);
     return Number.isNaN(parsed) ? null : parsed;
   }
+
   return null;
 }
 
@@ -120,7 +127,7 @@ function formatDateTime(value, options = {}) {
     hour: '2-digit',
     minute: '2-digit',
     second: '2-digit',
-    ...options,
+    ...options
   }).format(new Date(millis));
 }
 
@@ -131,7 +138,7 @@ function formatShortTime(value) {
   return new Intl.DateTimeFormat('id-ID', {
     timeZone: 'Asia/Jakarta',
     hour: '2-digit',
-    minute: '2-digit',
+    minute: '2-digit'
   }).format(new Date(millis));
 }
 
@@ -148,7 +155,9 @@ function rangeLabel() {
 
 function getFilteredRecords() {
   return state.records
-    .filter(record => state.device === 'all' || record.node === state.device)
+    .filter(record =>
+      state.device === 'all' || record.node === state.device
+    )
     .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
 }
 
@@ -158,9 +167,8 @@ function getLatestRecord(nodeId) {
   if (state.range === 'live' &&
       state.type === 'raw' &&
       meta?.latest &&
-      meta.latest.timestamp) {
+      meta.latest.timestamp)
     return meta.latest;
-  }
 
   return state.records
     .filter(record => record.node === nodeId)
@@ -178,6 +186,7 @@ function getLastSeen(nodeId) {
 
 function isOnline(nodeId) {
   const lastSeen = getLastSeen(nodeId);
+
   return state.mqttStatus === 'connected' &&
     Boolean(lastSeen && Date.now() - lastSeen <= ONLINE_TIMEOUT_MS);
 }
@@ -190,32 +199,33 @@ function getFocusNode() {
   )[0];
 }
 
+// DIUBAH: Status estimasi tetap muncul bersama angka CH4.
 const gasStatus = {
   WARMUP: 'Pemanasan sensor',
   UNCALIBRATED: 'Perlu kalibrasi',
   INVALID: 'ADC tidak valid',
-  BELOW_RANGE: 'Di bawah rentang nominal',
-  ABOVE_RANGE: 'Di atas rentang nominal',
+  BELOW_RANGE: 'Ekstrapolasi di bawah 300 ppm',
+  ABOVE_RANGE: 'Ekstrapolasi di atas 10.000 ppm',
   ESTIMATE: 'Estimasi CH₄',
-  PARTIAL_RANGE: 'Estimasi dari sebagian sampel valid',
-  MIXED_RANGE: 'Status sampel beragam',
+  PARTIAL_RANGE: 'Estimasi dari sebagian sampel',
+  MIXED_RANGE: 'Status sampel beragam; dapat mencakup ekstrapolasi'
 };
 
 async function loadData() {
   const version = ++state.requestVersion;
   state.loading = true;
-
   els.refreshBtn.disabled = true;
   els.exportBtn.disabled = true;
   els.tableExportBtn.disabled = true;
   els.refreshBtn.classList.add('is-loading');
+
   setConnection('loading', 'Memuat data...');
 
   try {
     const result = await loadFirebaseDashboard({
       nodeIds: NODE_IDS,
       type: state.type,
-      rangeHours: rangeHours(),
+      rangeHours: rangeHours()
     });
 
     if (version !== state.requestVersion) return;
@@ -233,12 +243,11 @@ async function loadData() {
         : 'Firebase saja'
     );
 
-    if (state.mqttStatus !== 'connected') {
+    if (state.mqttStatus !== 'connected')
       showNotice(
         'EMQX belum terhubung. Riwayat Firebase tersedia; status online tidak dapat dipastikan.',
         'warning'
       );
-    }
 
     renderAll();
 
@@ -287,7 +296,8 @@ function renderSummary(records) {
         ? 'Semua perangkat terhubung'
         : `${5 - online} perangkat tidak aktif / belum mengirim heartbeat`;
 
-  els.dataCount.textContent = records.length.toLocaleString('id-ID');
+  els.dataCount.textContent =
+    records.length.toLocaleString('id-ID');
 
   const latest = records.find(row => row.timestamp) || null;
 
@@ -305,37 +315,48 @@ function renderSummary(records) {
         ? `${online} / 5 Online`
         : 'Tidak diketahui';
 
-    els.selectedStatusFoot.textContent = 'Ringkasan seluruh perangkat';
-
+    els.selectedStatusFoot.textContent =
+      'Ringkasan seluruh perangkat';
   } else {
-    const onlineSelected = isOnline(state.device);
-
     els.selectedStatus.textContent =
       state.mqttStatus !== 'connected'
         ? 'Tidak diketahui'
-        : onlineSelected
-          ? 'Online'
-          : 'Offline';
+        : isOnline(state.device) ? 'Online' : 'Offline';
 
     els.selectedStatusFoot.textContent =
       `Heartbeat: ${formatDateTime(getLastSeen(state.device))}`;
   }
 }
 
+function relativeValue(record) {
+  const v = record?.ch4_relative_index;
+  return typeof v === 'number' &&
+    Number.isFinite(v) && v > 0 ? v : null;
+}
+
+function relativeDisplay(record) {
+  return formatNumber(relativeValue(record), 1);
+}
+
+// DIUBAH: CH4 numerik pada kartu setiap perangkat.
 function renderDevices() {
   els.deviceGrid.innerHTML = NODE_IDS.map((nodeId, index) => {
     const record = getLatestRecord(nodeId);
     const online = isOnline(nodeId);
     const selected = state.device === nodeId;
 
-    const temp = record ? formatNumber(record.temperature, 1) : '—';
-    const moisture = record ? formatNumber(record.moisture, 0) : '—';
+    const temp = record
+      ? formatNumber(record.temperature, 1) : '—';
+
+    const moisture = record
+      ? formatNumber(record.moisture, 0) : '—';
+
     const mq4 = gasDisplay(record);
 
     return `
       <button class="device-card ${selected ? 'selected' : ''}"
-              data-node="${nodeId}" type="button"
-              aria-pressed="${selected}">
+        data-node="${nodeId}" type="button"
+        aria-pressed="${selected}">
 
         <div class="device-card-top">
           <span class="device-icon">⌁</span>
@@ -362,7 +383,7 @@ function renderDevices() {
             <strong>${moisture}<small>%</small></strong>
           </div>
           <div>
-            <span>CH₄ estimasi</span>
+            <span>CH₄ model</span>
             <strong>${escapeHtml(mq4)}<small> ppm</small></strong>
           </div>
         </div>
@@ -407,56 +428,80 @@ function renderSensors() {
       ? `Soil ADC: ${record.soil_adc}`
       : 'Nilai persentase dari firmware';
 
+  // DIUBAH: Nilai CH4 menjadi angka utama.
   els.sensorGas.textContent = gasDisplay(record);
   els.sensorGasUnit.textContent = 'ppm';
-  els.gasDescription.textContent = 'Estimasi metana (MQ-4)';
+  els.gasDescription.textContent =
+    'Estimasi model MQ-4 (bukan pengukuran terkalibrasi)';
 
   els.sensorGasFoot.textContent =
-    `${gasStatus[record?.ch4_status] || 'Belum ada estimasi ppm'} · ADC: ${record?.mq4_adc ?? '—'}`;
+    `MQ-4 Index: ${relativeDisplay(record)} · ${
+      gasStatus[record?.ch4_status] || 'Belum ada data'
+    }`;
 }
 
 function metricConfig() {
-  if (state.metric === 'temperature') {
-    return { label: 'Suhu (°C)', key: 'temperature', color: '#3278e8' };
-  }
-  if (state.metric === 'moisture') {
-    return { label: 'Kelembapan (%)', key: 'moisture', color: '#08a5b9' };
-  }
-  if (state.metric === 'adc') {
-    return { label: 'MQ-4 ADC (mentah)', key: 'mq4_adc', color: '#8a50cf' };
-  }
-  return { label: 'Estimasi CH₄ (ppm)', key: 'ch4_ppm', color: '#8a50cf' };
+  if (state.metric === 'temperature')
+    return {
+      label: 'Suhu (°C)',
+      key: 'temperature',
+      color: '#3278e8'
+    };
+
+  if (state.metric === 'moisture')
+    return {
+      label: 'Kelembapan (%)',
+      key: 'moisture',
+      color: '#08a5b9'
+    };
+
+  if (state.metric === 'relative')
+    return {
+      label: 'Indeks respons MQ-4 (baseline 100)',
+      key: 'ch4_relative_index',
+      color: '#8a50cf'
+    };
+
+  if (state.metric === 'adc')
+    return {
+      label: 'MQ-4 ADC (mentah)',
+      key: 'mq4_adc',
+      color: '#8a50cf'
+    };
+
+  return {
+    label: 'Estimasi model CH₄ (ppm)',
+    key: 'ch4_ppm',
+    color: '#8a50cf'
+  };
 }
 
-// Grafik perbandingan ESP1-ESP5.
+// GRAFIK PERBANDINGAN
 function renderChart(records) {
   const config = metricConfig();
 
-  const value = row =>
-    config.key === 'ch4_ppm'
-      ? gasValue(row)
-      : (typeof row[config.key] === 'number' &&
-         Number.isFinite(row[config.key])
-          ? row[config.key]
-          : null);
+  const value = row => {
+    if (config.key === 'ch4_ppm') return gasValue(row);
+    if (config.key === 'ch4_relative_index')
+      return relativeValue(row);
+
+    return typeof row[config.key] === 'number' &&
+      Number.isFinite(row[config.key])
+      ? row[config.key] : null;
+  };
 
   const filtered = records.filter(row => row.timestamp);
+  const grouped = state.device === 'all'
+    ? NODE_IDS : [state.device];
 
-  const grouped =
-    state.device === 'all' ? NODE_IDS : [state.device];
+  const palette = [
+    '#3478e8', '#0aa4b8', '#8b50cf', '#e19b36', '#269b70'
+  ];
 
   const datasets = grouped.map((nodeId, index) => {
     const rows = filtered
       .filter(row => row.node === nodeId)
       .sort((a, b) => a.timestamp - b.timestamp);
-
-    const palette = [
-      '#3478e8',
-      '#0aa4b8',
-      '#8b50cf',
-      '#e19b36',
-      '#269b70'
-    ];
 
     return {
       label: nodeId,
@@ -471,7 +516,7 @@ function renderChart(records) {
       pointHoverRadius: 4,
       tension: 0.28,
       fill: false,
-      spanGaps: false,
+      spanGaps: false
     };
   }).filter(dataset =>
     dataset.data.some(point => point.y !== null)
@@ -479,7 +524,7 @@ function renderChart(records) {
 
   els.emptyChart.textContent =
     config.key === 'ch4_ppm'
-      ? 'Belum ada estimasi CH₄ dalam rentang nominal untuk filter ini.'
+      ? 'Belum ada angka estimasi CH₄ untuk filter ini.'
       : 'Belum ada data untuk ditampilkan.';
 
   els.emptyChart.hidden = datasets.length > 0;
@@ -496,14 +541,17 @@ function renderChart(records) {
   state.chart = new Chart(els.historyChart, {
     type: 'line',
     data: { datasets },
+
     options: {
       responsive: true,
       maintainAspectRatio: false,
       parsing: false,
+
       interaction: {
         mode: 'nearest',
         intersect: false
       },
+
       plugins: {
         legend: {
           display: true,
@@ -514,16 +562,29 @@ function renderChart(records) {
             padding: 18
           }
         },
+
         tooltip: {
           callbacks: {
             title(items) {
               return items[0]
                 ? formatDateTime(items[0].parsed.x)
                 : '';
+            },
+
+            afterLabel(item) {
+              if (config.key !== 'ch4_ppm') return '';
+
+              const row = filtered.find(r =>
+                r.node === item.dataset.label &&
+                r.timestamp === item.parsed.x
+              );
+
+              return gasStatus[row?.ch4_status] || '';
             }
           }
         }
       },
+
       scales: {
         x: {
           type: 'linear',
@@ -535,6 +596,7 @@ function renderChart(records) {
             }
           }
         },
+
         y: {
           beginAtZero: false,
           grid: { color: '#edf1f7' },
@@ -557,15 +619,17 @@ function renderTable(records) {
     ['soil_adc', 'Soil ADC'],
     ['mq4_adc', 'MQ-4 ADC'],
     ['ch4_ppm', 'CH₄ estimasi (ppm)'],
-    ['ch4_status', 'Status CH₄'],
+    ['ch4_relative_index', 'MQ-4 Index'],
+    ['ch4_status', 'Status CH₄']
   ];
 
   if (state.type === 'aggregated') {
     columns.push(
-      ['ch4_index', 'CH₄ Index'],
-      ['compost_status', 'Status Kompos'],
+      ['ch4_index', 'ADC agregat (legacy)'],
+      ['compost_status', 'Status agregat CH₄'],
       ['sample_count', 'Jumlah Sampel'],
-      ['ch4_valid_count', 'Sampel CH₄ valid']
+      ['ch4_valid_count', 'Sampel CH₄ numerik'],
+      ['ch4_relative_valid_count', 'Sampel indeks valid']
     );
   } else {
     columns.push(
@@ -576,31 +640,41 @@ function renderTable(records) {
   }
 
   els.logHead.innerHTML =
-    `<tr>${columns.map(([, label]) => `<th>${label}</th>`).join('')}</tr>`;
+    `<tr>${columns.map(([, label]) =>
+      `<th>${label}</th>`
+    ).join('')}</tr>`;
 
   const shown = records.slice(0, TABLE_LIMIT);
 
   els.logBody.innerHTML = shown.length
-    ? shown.map(row => `<tr>${columns.map(([key]) => {
-        let value = row[key];
+    ? shown.map(row =>
+        `<tr>${columns.map(([key]) => {
+          let value = row[key];
 
-        if (key === 'timestamp') {
-          value = formatDateTime(value);
-        } else if (key === 'ch4_ppm') {
-          value = gasDisplay(row);
-        } else if (key === 'temperature') {
-          value = value === undefined ? '—' : formatNumber(value, 2);
-        } else if (key === 'moisture') {
-          value = value === undefined ? '—' : formatNumber(value, 0);
-        } else if (value === undefined || value === null || value === '') {
-          value = '—';
-        }
+          if (key === 'timestamp')
+            value = formatDateTime(value);
+          else if (key === 'ch4_ppm')
+            value = gasDisplay(row);
+          else if (key === 'ch4_relative_index')
+            value = relativeDisplay(row);
+          else if (key === 'temperature')
+            value = value === undefined
+              ? '—' : formatNumber(value, 2);
+          else if (key === 'moisture')
+            value = value === undefined
+              ? '—' : formatNumber(value, 0);
+          else if (value === undefined ||
+                   value === null || value === '')
+            value = '—';
 
-        return `<td>${escapeHtml(value)}</td>`;
-      }).join('')}</tr>`).join('')
-    : `<tr><td class="empty-cell" colspan="${columns.length}">
-        Belum ada log untuk filter ini.
-       </td></tr>`;
+          return `<td>${escapeHtml(value)}</td>`;
+        }).join('')}</tr>`
+      ).join('')
+    : `<tr>
+        <td class="empty-cell" colspan="${columns.length}">
+          Belum ada log untuk filter ini.
+        </td>
+       </tr>`;
 
   els.recordCount.textContent =
     `${records.length.toLocaleString('id-ID')} rekaman`;
@@ -634,8 +708,10 @@ function renderAll() {
   renderInfo(records);
 }
 
+// EXPORT CSV
 function exportCsv() {
   if (state.loading) return;
+
   const records = getFilteredRecords();
 
   if (!records.length) {
@@ -657,6 +733,8 @@ function exportCsv() {
     'mq4_adc',
     'mq4_adc_mv',
     'ch4_ppm',
+    'ch4_relative_index',
+    'ch4_relative_valid_count',
     'ch4_status',
     'ch4_valid_count',
     'ch4_index',
@@ -666,7 +744,7 @@ function exportCsv() {
     'sample_count',
     'daily_sample',
     'sample_index',
-    'record_id',
+    'record_id'
   ];
 
   const rows = records.map(row => [
@@ -680,6 +758,8 @@ function exportCsv() {
     row.mq4_adc,
     row.mq4_adc_mv,
     gasValue(row),
+    relativeValue(row),
+    row.ch4_relative_valid_count,
     row.ch4_status,
     row.ch4_valid_count,
     row.ch4_index,
@@ -689,7 +769,7 @@ function exportCsv() {
     row.sample_count,
     row.daily_sample,
     row.sample_index,
-    row.record_id,
+    row.record_id
   ]);
 
   const csv = '\uFEFF' + [headers, ...rows]
@@ -703,18 +783,21 @@ function exportCsv() {
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
 
-  const rangeName = state.range === 'all'
-    ? 'semua-waktu'
-    : state.range === 'live'
-      ? 'live-6-jam'
-      : `${state.range}-jam`;
+  const rangeName =
+    state.range === 'all'
+      ? 'semua-waktu'
+      : state.range === 'live'
+        ? 'live-6-jam'
+        : `${state.range}-jam`;
 
-  const deviceName = state.device === 'all'
-    ? 'semua-node'
-    : state.device.toLowerCase();
+  const deviceName =
+    state.device === 'all'
+      ? 'semua-node'
+      : state.device.toLowerCase();
 
   anchor.href = url;
-  anchor.download = `eco-bottle-simulator-${deviceName}-${state.type}-${rangeName}-${new Date().toISOString().slice(0, 10)}.csv`;
+  anchor.download =
+    `eco-bottle-simulator-${deviceName}-${state.type}-${rangeName}-${new Date().toISOString().slice(0, 10)}.csv`;
 
   document.body.appendChild(anchor);
   anchor.click();
@@ -728,18 +811,21 @@ function exportCsv() {
 }
 
 function updateDate() {
-  els.currentDate.textContent = new Intl.DateTimeFormat('id-ID', {
-    timeZone: 'Asia/Jakarta',
-    weekday: 'long',
-    day: '2-digit',
-    month: 'long',
-    year: 'numeric'
-  }).format(new Date());
+  els.currentDate.textContent =
+    new Intl.DateTimeFormat('id-ID', {
+      timeZone: 'Asia/Jakarta',
+      weekday: 'long',
+      day: '2-digit',
+      month: 'long',
+      year: 'numeric'
+    }).format(new Date());
 }
 
-// DIUBAH: Refresh dashboard setiap 5 detik.
+// REFRESH LIVE 5 DETIK
 function configureLiveRefresh() {
-  if (state.refreshTimer) clearInterval(state.refreshTimer);
+  if (state.refreshTimer)
+    clearInterval(state.refreshTimer);
+
   state.refreshTimer = null;
 
   if (state.range === 'live') {
