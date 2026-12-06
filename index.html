@@ -1,95 +1,294 @@
+
 <!doctype html>
 <html lang="id">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#12386d" />
-    <meta name="description" content="Dashboard monitoring Eco-Bottle Simulator untuk lima node sensor ESP32." />
-    <title>Eco-Bottle Simulator | Monitoring Dashboard</title>
-  </head>
-  <body>
-    <div id="app">
-      <header class="topbar">
-        <div class="topbar-inner">
-          <div class="brand">
-            <div class="brand-mark" aria-hidden="true">
-              <svg viewBox="0 0 48 48" fill="none"><path d="M8 27h8l4-12 7 22 5-14h8" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M11 9h26" stroke="currentColor" stroke-width="2" stroke-linecap="round" opacity=".65"/></svg>
-            </div>
-            <div>
-              <div class="brand-name">Eco-<span>Bottle</span> Simulator <small>IoT</small></div>
-              <div class="brand-subtitle">Multi-Node Compost Monitoring System</div>
-            </div>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#12386d" />
+  <meta name="description" content="Dashboard monitoring Eco-Bottle Simulator untuk lima node sensor ESP32." />
+  <title>Eco-Bottle Simulator | Monitoring Dashboard</title>
+</head>
+<body>
+  <div id="app">
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 48 48" fill="none">
+              <path d="M8 27h8l4-12 7 22 5-14h8" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M11 9h26" stroke="currentColor" stroke-width="2" stroke-linecap="round" opacity=".65"/>
+            </svg>
           </div>
-          <div class="top-actions">
-            <span class="connection-pill" id="connectionPill"><i></i><span id="connectionText">Memuat...</span></span>
-            <button class="btn btn-light" id="refreshBtn" type="button"><span class="btn-icon">↻</span> Refresh</button>
-            <button class="btn btn-outline" id="exportBtn" type="button"><span class="btn-icon">⇩</span> Unduh CSV</button>
+          <div>
+            <div class="brand-name">Eco-<span>Bottle</span> Simulator <small>IoT</small></div>
+            <div class="brand-subtitle">Multi-Node Compost Monitoring System</div>
           </div>
         </div>
-      </header>
 
-      <main class="page-container">
-        <section class="page-heading">
+        <div class="top-actions">
+          <span class="connection-pill" id="connectionPill">
+            <i></i><span id="connectionText">Memuat...</span>
+          </span>
+          <button class="btn btn-light" id="refreshBtn" type="button">
+            <span class="btn-icon">↻</span> Refresh
+          </button>
+          <button class="btn btn-outline" id="exportBtn" type="button">
+            <span class="btn-icon">⇩</span> Unduh CSV
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="page-container">
+      <section class="page-heading">
+        <div>
+          <div class="eyebrow">ECO-BOTTLE SIMULATOR / MULTI NODE</div>
+          <h1>Monitoring Dashboard</h1>
+          <p>Pantau suhu, kelembapan media kompos, dan pembacaan sensor gas dari lima perangkat.</p>
+        </div>
+        <div class="date-card">
+          <span class="date-dot"></span>
+          <span id="currentDate">—</span>
+        </div>
+      </section>
+
+      <div class="notice" id="notice" role="status" hidden></div>
+
+      <section class="filter-panel" aria-label="Filter data">
+        <div class="filter-title">
+          <span class="filter-icon">☷</span>
           <div>
-            <div class="eyebrow">ECO-BOTTLE SIMULATOR / MULTI NODE</div>
-            <h1>Monitoring Dashboard</h1>
-            <p>Pantau suhu, kelembapan media kompos, dan pembacaan sensor gas dari lima perangkat.</p>
+            <strong>Filter Pemantauan</strong>
+            <small>Atur perangkat, rentang waktu, dan jenis log</small>
           </div>
-          <div class="date-card"><span class="date-dot"></span><span id="currentDate">—</span></div>
-        </section>
+        </div>
 
-        <div class="notice" id="notice" role="status" hidden></div>
+        <div class="filter-controls">
+          <label>Perangkat
+            <select id="deviceSelect">
+              <option value="all">Semua perangkat</option>
+              <option>ESP1</option>
+              <option>ESP2</option>
+              <option>ESP3</option>
+              <option>ESP4</option>
+              <option>ESP5</option>
+            </select>
+          </label>
 
-        <section class="filter-panel" aria-label="Filter data">
-          <div class="filter-title"><span class="filter-icon">☷</span><div><strong>Filter Pemantauan</strong><small>Atur perangkat, rentang waktu, dan jenis log</small></div></div>
-          <div class="filter-controls">
-            <label>Perangkat<select id="deviceSelect"><option value="all">Semua perangkat</option><option>ESP1</option><option>ESP2</option><option>ESP3</option><option>ESP4</option><option>ESP5</option></select></label>
-            <label>Rentang waktu<select id="rangeSelect"><option value="live">Live · 6 jam terakhir</option><option value="6">6 jam terakhir</option><option value="12">12 jam terakhir</option><option value="24">24 jam terakhir</option><option value="all">Semua waktu</option></select></label>
-            <label>Jenis data<select id="typeSelect"><option value="raw">Data mentah (Raw)</option><option value="aggregated">Data agregat</option></select></label>
+          <label>Rentang waktu
+            <select id="rangeSelect">
+              <option value="live">Live · 6 jam terakhir</option>
+              <option value="6">6 jam terakhir</option>
+              <option value="12">12 jam terakhir</option>
+              <option value="24">24 jam terakhir</option>
+              <option value="all">Semua waktu</option>
+            </select>
+          </label>
+
+          <label>Jenis data
+            <select id="typeSelect">
+              <option value="raw">Data mentah (Raw)</option>
+              <option value="aggregated">Data agregat</option>
+            </select>
+          </label>
+        </div>
+      </section>
+
+      <section class="summary-grid" aria-label="Ringkasan sistem">
+        <article class="summary-card">
+          <div class="summary-top">
+            <span class="summary-icon blue">◉</span>
+            <span class="summary-tag">PERANGKAT</span>
           </div>
-        </section>
+          <div class="summary-label">Node Online</div>
+          <div class="summary-value" id="onlineCount">—</div>
+          <div class="summary-foot" id="onlineFoot">Dari 5 perangkat</div>
+        </article>
 
-        <section class="summary-grid" aria-label="Ringkasan sistem">
-          <article class="summary-card"><div class="summary-top"><span class="summary-icon blue">◉</span><span class="summary-tag">PERANGKAT</span></div><div class="summary-label">Node Online</div><div class="summary-value" id="onlineCount">—</div><div class="summary-foot" id="onlineFoot">Dari 5 perangkat</div></article>
-          <article class="summary-card"><div class="summary-top"><span class="summary-icon cyan">▦</span><span class="summary-tag">DATABASE</span></div><div class="summary-label">Data Points</div><div class="summary-value" id="dataCount">—</div><div class="summary-foot">Sesuai filter saat ini</div></article>
-          <article class="summary-card"><div class="summary-top"><span class="summary-icon green">↗</span><span class="summary-tag">TIMESTAMP</span></div><div class="summary-label">Last Update</div><div class="summary-value summary-time" id="lastUpdate">—</div><div class="summary-foot" id="lastUpdateFoot">Belum ada pembacaan</div></article>
-          <article class="summary-card"><div class="summary-top"><span class="summary-icon purple">◎</span><span class="summary-tag">NODE TERPILIH</span></div><div class="summary-label">Status Perangkat</div><div class="summary-value status-value" id="selectedStatus">Semua node</div><div class="summary-foot" id="selectedStatusFoot">Pilih perangkat untuk detail</div></article>
-        </section>
+        <article class="summary-card">
+          <div class="summary-top">
+            <span class="summary-icon cyan">▦</span>
+            <span class="summary-tag">DATABASE</span>
+          </div>
+          <div class="summary-label">Data Points</div>
+          <div class="summary-value" id="dataCount">—</div>
+          <div class="summary-foot">Sesuai filter saat ini</div>
+        </article>
 
-        <section class="section-heading"><div><div class="eyebrow">DEVICE OVERVIEW</div><h2>Status Lima Perangkat</h2></div><span class="section-caption">Heartbeat diperiksa setiap 10 detik</span></section>
-        <section class="device-grid" id="deviceGrid" aria-live="polite"></section>
+        <article class="summary-card">
+          <div class="summary-top">
+            <span class="summary-icon green">↗</span>
+            <span class="summary-tag">TIMESTAMP</span>
+          </div>
+          <div class="summary-label">Last Update</div>
+          <div class="summary-value summary-time" id="lastUpdate">—</div>
+          <div class="summary-foot" id="lastUpdateFoot">Belum ada pembacaan</div>
+        </article>
 
-        <section class="section-heading sensor-heading"><div><div class="eyebrow">SENSOR OVERVIEW</div><h2>Pembacaan Sensor</h2></div><span class="section-caption" id="sensorFocusLabel">Fokus: perangkat terbaru</span></section>
-        <section class="sensor-grid" id="sensorGrid">
-          <article class="sensor-card sensor-temperature"><div class="sensor-card-top"><span class="sensor-icon">♨</span><span class="sensor-number">SENSOR 01</span></div><div class="sensor-name">Temperature</div><div class="sensor-description">DS18B20 · Suhu kompos</div><div class="sensor-reading"><strong id="sensorTemperature">—</strong><span>°C</span></div><div class="sensor-foot" id="sensorTemperatureFoot">Belum ada pembacaan</div></article>
-          <article class="sensor-card sensor-moisture"><div class="sensor-card-top"><span class="sensor-icon">≈</span><span class="sensor-number">SENSOR 02</span></div><div class="sensor-name">Soil Moisture</div><div class="sensor-description">Kelembapan media kompos</div><div class="sensor-reading"><strong id="sensorMoisture">—</strong><span>%</span></div><div class="sensor-meter"><span id="moistureMeter"></span></div><div class="sensor-foot" id="sensorMoistureFoot">Nilai persentase dari firmware</div></article>
-          <article class="sensor-card sensor-gas"><div class="sensor-card-top"><span class="sensor-icon">☁</span><span class="sensor-number">SENSOR 03</span></div><div class="sensor-name">Methane (CH₄)</div><div class="sensor-description" id="gasDescription">Estimasi metana dari MQ-4</div><div class="sensor-reading"><strong id="sensorGas">—</strong><span id="sensorGasUnit">ppm</span></div><div class="sensor-foot" id="sensorGasFoot">Menunggu estimasi sensor</div></article>
-        </section>
+        <article class="summary-card">
+          <div class="summary-top">
+            <span class="summary-icon purple">◎</span>
+            <span class="summary-tag">NODE TERPILIH</span>
+          </div>
+          <div class="summary-label">Status Perangkat</div>
+          <div class="summary-value status-value" id="selectedStatus">Semua node</div>
+          <div class="summary-foot" id="selectedStatusFoot">Pilih perangkat untuk detail</div>
+        </article>
+      </section>
 
-        <section class="content-grid">
-          <article class="panel chart-panel">
-            <div class="panel-heading"><div><div class="eyebrow">DATA ANALYTICS</div><h2>Grafik Riwayat Sensor</h2><p id="chartSubtitle">Tren pembacaan berdasarkan rentang waktu</p></div><div class="metric-tabs" id="metricTabs"><button class="active" data-metric="temperature">Suhu</button><button data-metric="moisture">Kelembapan</button><button data-metric="gas">CH₄</button><button data-metric="adc">ADC</button></div></div>
-            <div class="chart-wrap"><canvas id="historyChart" aria-label="Grafik riwayat sensor"></canvas><div class="empty-chart" id="emptyChart" hidden>Belum ada data untuk ditampilkan.</div></div>
-          </article>
-          <article class="panel info-panel">
-            <div class="eyebrow">SYSTEM INFORMATION</div><h2>Informasi Data</h2>
-            <div class="info-row"><span>Jenis rekaman</span><strong id="infoType">Raw</strong></div>
-            <div class="info-row"><span>Rentang waktu</span><strong id="infoRange">Live · 6 jam</strong></div>
-            <div class="info-row"><span>Perangkat</span><strong id="infoDevice">Semua</strong></div>
-            <div class="info-row"><span>Jumlah log</span><strong id="infoRecords">0</strong></div>
-            <div class="info-note"><strong>Catatan MQ-4</strong><p>CH₄ merupakan estimasi dari firmware, bukan hasil kalibrasi gas standar. Rentang nominal 300–10.000 ppm. Data di luar rentang, belum kalibrasi, atau ADC tidak valid tidak digrafikkan sebagai ppm. ADC dan indeks lama tetap tersedia pada log.</p></div>
-          </article>
-        </section>
+      <section class="section-heading">
+        <div>
+          <div class="eyebrow">DEVICE OVERVIEW</div>
+          <h2>Status Lima Perangkat</h2>
+        </div>
+        <span class="section-caption">Live: refresh 5 detik · heartbeat 10 detik</span>
+      </section>
 
-        <section class="panel table-panel">
-          <div class="panel-heading table-heading"><div><div class="eyebrow">DATA LOGGER</div><h2>Log Data Sensor</h2><p>Daftar rekaman sesuai filter yang dipilih.</p></div><div class="table-actions"><span class="record-count" id="recordCount">0 rekaman</span><button class="btn btn-primary" id="tableExportBtn" type="button">⇩ Export CSV</button></div></div>
-          <div class="table-scroll"><table><thead id="logHead"></thead><tbody id="logBody"></tbody></table></div>
-          <div class="table-footer"><span id="tableFoot">Menampilkan 0 rekaman</span><span>Waktu ditampilkan dalam WIB (Asia/Jakarta)</span></div>
-        </section>
-        <footer class="footer"><span>Eco-Bottle Simulator · Multi-Node IoT Monitoring</span><span>ESP32 · DS18B20 · Soil Moisture · MQ-4</span></footer>
-      </main>
-    </div>
+      <section class="device-grid" id="deviceGrid" aria-live="polite"></section>
 
-    <script type="module" src="/src/main.js"></script>
-  </body>
+      <section class="section-heading sensor-heading">
+        <div>
+          <div class="eyebrow">SENSOR OVERVIEW</div>
+          <h2>Pembacaan Sensor</h2>
+        </div>
+        <span class="section-caption" id="sensorFocusLabel">Fokus: perangkat terbaru</span>
+      </section>
+
+      <section class="sensor-grid" id="sensorGrid">
+        <article class="sensor-card sensor-temperature">
+          <div class="sensor-card-top">
+            <span class="sensor-icon">♨</span>
+            <span class="sensor-number">SENSOR 01</span>
+          </div>
+          <div class="sensor-name">Temperature</div>
+          <div class="sensor-description">DS18B20 · Suhu kompos</div>
+          <div class="sensor-reading">
+            <strong id="sensorTemperature">—</strong>
+            <span>°C</span>
+          </div>
+          <div class="sensor-foot" id="sensorTemperatureFoot">Belum ada pembacaan</div>
+        </article>
+
+        <article class="sensor-card sensor-moisture">
+          <div class="sensor-card-top">
+            <span class="sensor-icon">≈</span>
+            <span class="sensor-number">SENSOR 02</span>
+          </div>
+          <div class="sensor-name">Soil Moisture</div>
+          <div class="sensor-description">Kelembapan media kompos</div>
+          <div class="sensor-reading">
+            <strong id="sensorMoisture">—</strong>
+            <span>%</span>
+          </div>
+          <div class="sensor-meter">
+            <span id="moistureMeter"></span>
+          </div>
+          <div class="sensor-foot" id="sensorMoistureFoot">Nilai persentase dari firmware</div>
+        </article>
+
+        <article class="sensor-card sensor-gas">
+          <div class="sensor-card-top">
+            <span class="sensor-icon">☁</span>
+            <span class="sensor-number">SENSOR 03</span>
+          </div>
+          <div class="sensor-name">Methane (CH₄)</div>
+          <div class="sensor-description" id="gasDescription">Estimasi metana dari MQ-4</div>
+          <div class="sensor-reading">
+            <strong id="sensorGas">—</strong>
+            <span id="sensorGasUnit">ppm</span>
+          </div>
+          <div class="sensor-foot" id="sensorGasFoot">Menunggu estimasi sensor</div>
+        </article>
+      </section>
+
+      <section class="content-grid">
+        <article class="panel chart-panel">
+          <div class="panel-heading">
+            <div>
+              <div class="eyebrow">DATA ANALYTICS</div>
+              <h2>Grafik Riwayat Sensor</h2>
+              <p id="chartSubtitle">Tren pembacaan berdasarkan rentang waktu</p>
+            </div>
+            <div class="metric-tabs" id="metricTabs">
+              <button class="active" data-metric="temperature">Suhu</button>
+              <button data-metric="moisture">Kelembapan</button>
+              <button data-metric="gas">CH₄</button>
+              <button data-metric="adc">ADC</button>
+            </div>
+          </div>
+
+          <div class="chart-wrap">
+            <canvas id="historyChart" aria-label="Grafik riwayat sensor"></canvas>
+            <div class="empty-chart" id="emptyChart" hidden>
+              Belum ada data untuk ditampilkan.
+            </div>
+          </div>
+        </article>
+
+        <article class="panel info-panel">
+          <div class="eyebrow">SYSTEM INFORMATION</div>
+          <h2>Informasi Data</h2>
+
+          <div class="info-row">
+            <span>Jenis rekaman</span>
+            <strong id="infoType">Raw</strong>
+          </div>
+          <div class="info-row">
+            <span>Rentang waktu</span>
+            <strong id="infoRange">Live · 6 jam</strong>
+          </div>
+          <div class="info-row">
+            <span>Perangkat</span>
+            <strong id="infoDevice">Semua</strong>
+          </div>
+          <div class="info-row">
+            <span>Jumlah log</span>
+            <strong id="infoRecords">0</strong>
+          </div>
+
+          <div class="info-note">
+            <strong>Catatan MQ-4</strong>
+            <p>CH₄ merupakan estimasi dari firmware, bukan hasil kalibrasi gas standar. Rentang nominal 300–10.000 ppm. Data di luar rentang, belum kalibrasi, atau ADC tidak valid tidak digrafikkan sebagai ppm. ADC dan indeks lama tetap tersedia pada log.</p>
+          </div>
+        </article>
+      </section>
+
+      <section class="panel table-panel">
+        <div class="panel-heading table-heading">
+          <div>
+            <div class="eyebrow">DATA LOGGER</div>
+            <h2>Log Data Sensor</h2>
+            <p>Daftar rekaman sesuai filter yang dipilih.</p>
+          </div>
+
+          <div class="table-actions">
+            <span class="record-count" id="recordCount">0 rekaman</span>
+            <button class="btn btn-primary" id="tableExportBtn" type="button">
+              ⇩ Export CSV
+            </button>
+          </div>
+        </div>
+
+        <div class="table-scroll">
+          <table>
+            <thead id="logHead"></thead>
+            <tbody id="logBody"></tbody>
+          </table>
+        </div>
+
+        <div class="table-footer">
+          <span id="tableFoot">Menampilkan 0 rekaman</span>
+          <span>Waktu ditampilkan dalam WIB (Asia/Jakarta)</span>
+        </div>
+      </section>
+
+      <footer class="footer">
+        <span>Eco-Bottle Simulator · Multi-Node IoT Monitoring</span>
+        <span>ESP32 · DS18B20 · Soil Moisture · MQ-4</span>
+      </footer>
+    </main>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
 </html>
